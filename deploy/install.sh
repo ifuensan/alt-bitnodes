@@ -75,8 +75,9 @@ require_root() { [[ $EUID -eq 0 ]] || { echo "run with sudo"; exit 1; }; }
 PARKED_UNITS_FILE=/etc/alt-bitnodes/parked-units
 
 is_parked() {
+  local unit="$1"
   [[ -f "${PARKED_UNITS_FILE}" ]] || return 1
-  grep -qxF "$1" "${PARKED_UNITS_FILE}"
+  grep -qxF "${unit}" "${PARKED_UNITS_FILE}"
 }
 
 # Host-specific switches live in files, for the same reason parked-units
@@ -367,10 +368,11 @@ EOF
 # can hang for ~2 minutes on a bad minute. Cap each attempt and try several
 # times instead of waiting out the kernel's connect timeout.
 git_retry() {
+  local -a git_args=("$@")
   local n
   for n in 1 2 3 4 5 6; do
-    sudo -u "${INSTALL_USER}" timeout 45 git "$@" && return 0
-    log "git $1 failed (attempt ${n}/6); retrying in 5s"
+    sudo -u "${INSTALL_USER}" timeout 45 git "${git_args[@]}" && return 0
+    log "git ${git_args[*]} failed (attempt ${n}/6); retrying in 5s"
     sleep 5
   done
   return 1
