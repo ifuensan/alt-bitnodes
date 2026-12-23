@@ -382,13 +382,14 @@ git_retry() {
 # Network happens only in the fetch (retried). The branch is then brought up
 # to date with a local fast-forward: `git pull` would open a second, unretried
 # connection, which is what used to kill deploys after a fetch that worked.
-# With `tolerate_fetch_failure` (the crawler only) an unreachable remote keeps
+# `--prune` drops tracking refs of deleted remote branches, so the merge fails
+# loudly instead of fast-forwarding to a stale ref. With `tolerate_fetch_failure` (the crawler only) an unreachable remote keeps
 # the checkout as it is instead of failing the whole deploy.
 clone_or_update() {
   local repo="$1" dest="$2" branch="${3:-}" tolerate="${4:-}"
   if [[ -d "${dest}/.git" ]]; then
     log "Updating ${dest}"
-    if ! git_retry -C "${dest}" fetch -q origin; then
+    if ! git_retry -C "${dest}" fetch -q --prune origin; then
       if [[ "${tolerate}" == "tolerate_fetch_failure" ]]; then
         log "WARNING: could not reach ${repo}; keeping ${dest} at $(sudo -u "${INSTALL_USER}" git -C "${dest}" rev-parse --short HEAD)"
         return 0
