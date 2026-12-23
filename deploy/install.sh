@@ -366,12 +366,13 @@ EOF
 # git over IPv4 from the home LAN loses SYNs while the crawler runs (the
 # router's NAT table fills with half-open attempts), so a single connection
 # can hang for ~2 minutes on a bad minute. Cap each attempt and try several
-# times instead of waiting out the kernel's connect timeout.
+# times instead of waiting out the kernel's connect timeout. The cap is for
+# a stalled connection, not a big transfer: a fresh clone raises it.
 git_retry() {
   local -a git_args=("$@")
   local n
   for n in 1 2 3 4 5 6; do
-    sudo -u "${INSTALL_USER}" timeout 45 git "${git_args[@]}" && return 0
+    sudo -u "${INSTALL_USER}" timeout "${GIT_ATTEMPT_TIMEOUT:-45}" git "${git_args[@]}" && return 0
     log "git ${git_args[*]} failed (attempt ${n}/6); retrying in 5s"
     sleep 5
   done
@@ -402,7 +403,7 @@ clone_or_update() {
     fi
   else
     log "Cloning ${repo} -> ${dest}"
-    git_retry clone -q "${repo}" "${dest}"
+    GIT_ATTEMPT_TIMEOUT=900 git_retry clone -q "${repo}" "${dest}"
     if [[ -n "${branch}" ]]; then
       sudo -u "${INSTALL_USER}" git -C "${dest}" checkout -q "${branch}"
     fi
