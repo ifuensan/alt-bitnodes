@@ -9,7 +9,7 @@ see `_bmad-output/planning-artifacts/`.
 
 ### Deploy dies on a transient GitHub fetch from the VM
 
-**Status**: **Fixed 2026-12-23 (PR #4).** The retried `git fetch` was never
+**Status**: **Partly fixed 2026-12-23 (PR #4).** The retried `git fetch` was never
 the weak point: `clone_or_update` then ran `git pull --ff-only`, a second
 connection with no retry, and that is where the ~135 s timeout hit. The
 installer now fetches with `--prune` (six attempts, each capped at 45 s; a
@@ -17,7 +17,10 @@ fresh clone gets 900 s), advances with a local `merge --ff-only`, and for the
 crawler repo keeps the current checkout with a warning if GitHub stays
 unreachable. The dashboard repo still fails hard. The first deploy after the
 merge went green; the unreachable-GitHub branch has only been exercised
-against local repos, not the real router. The original report follows.
+against local repos, not the real router. **Still open:** the workflow's own
+`git fetch -q origin main` (`deploy.yml`, run over SSH under `set -e`, before
+the installer) has no retry, so a transient failure there still kills the
+deploy. The original report follows.
 
 Seen 2026-10-15 (first deploy of PR #1): `install.sh` → "Updating
 ~/bitnodes" → `fatal: unable to access 'https://github.com/ifuensan/bitnodes.git/':
@@ -359,6 +362,11 @@ What stays open is narrow and specific: dirtiness must exceed the 30-min
 revisit cycle for a circuit to survive it at all, so the gap worth
 testing is **35-40 minutes** — just above the cycle, far from the hour —
 to see whether any of that 63% survives without the throttling. Untested.
+**Cleanup pending:** `deploy/install.sh` still defaults `TOR_DIRTINESS_ARM`
+to `1 2 3 4` and `TOR_DIRTINESS_VALUE` to `3600`, so `setup_tor_pool` would
+re-apply the rejected treatment to half the pool on the next `full` install.
+Harmless while the crawler runs the `clearnet` profile; clear the default
+(restarts the affected `tor@` instances) before switching back.
 Needs the crawler running with overlays on, so it waits for the Digi
 bridge.
 
