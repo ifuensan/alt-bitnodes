@@ -24,8 +24,11 @@ def test_unique_nodes_v1_is_gone_with_a_pointer():
     res = client.get("/api/v1/stats/unique-nodes/")
     assert res.status_code == 410
     detail = res.json()["detail"]
-    assert detail["alternative"] == "/api/v1/stats/window/"
+    assert detail["alternative"] == "/api/v1/stats/window"
     assert "not observable" in detail["reason"]
+    # The pointer is the most-followed URL in the whole retraction; it shipped
+    # for four months with a trailing slash that 404s (redirect_slashes off).
+    assert client.get(detail["alternative"]).status_code == 200
 
 
 def test_unique_nodes_legacy_route_is_gone():
