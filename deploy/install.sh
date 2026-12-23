@@ -75,8 +75,9 @@ require_root() { [[ $EUID -eq 0 ]] || { echo "run with sudo"; exit 1; }; }
 PARKED_UNITS_FILE=/etc/alt-bitnodes/parked-units
 
 is_parked() {
+  local unit="$1"
   [[ -f "${PARKED_UNITS_FILE}" ]] || return 1
-  grep -qxF "$1" "${PARKED_UNITS_FILE}"
+  grep -qxF "${unit}" "${PARKED_UNITS_FILE}"
 }
 
 # Host-specific switches live in files, for the same reason parked-units
@@ -363,32 +364,47 @@ EOF
 }
 
 # git over IPv4 from the home LAN loses SYNs while the crawler runs (the
-# router's NAT table fills with half-open attempts), so a single fetch can
-# time out on a bad minute. Retry a few times before failing the deploy.
+# router's NAT table fills with half-open attempts), so a single connection
+# can hang for ~2 minutes on a bad minute. Cap each attempt and try several
+# times instead of waiting out the kernel's connect timeout. The cap is for
+# a stalled connection, not a big transfer: a fresh clone raises it.
 git_retry() {
+  local -a git_args=("$@")
   local n
-  for n in 1 2 3 4; do
-    sudo -u "${INSTALL_USER}" git "$@" && return 0
-    log "git $1 failed (attempt ${n}/4); retrying in 15s"
-    sleep 15
+  for n in 1 2 3 4 5 6; do
+    sudo -u "${INSTALL_USER}" timeout "${GIT_ATTEMPT_TIMEOUT:-45}" git "${git_args[@]}" && return 0
+    log "git ${git_args[*]} failed (attempt ${n}/6); retrying in 5s"
+    sleep 5
   done
   return 1
 }
 
+# Network happens only in the fetch (retried). The branch is then brought up
+# to date with a local fast-forward: `git pull` would open a second, unretried
+# connection, which is what used to kill deploys after a fetch that worked.
+# `--prune` drops tracking refs of deleted remote branches, so the merge fails
+# loudly instead of fast-forwarding to a stale ref. With `tolerate_fetch_failure` (the crawler only) an unreachable remote keeps
+# the checkout as it is instead of failing the whole deploy.
 clone_or_update() {
-  local repo="$1" dest="$2" branch="${3:-}"
+  local repo="$1" dest="$2" branch="${3:-}" tolerate="${4:-}"
   if [[ -d "${dest}/.git" ]]; then
     log "Updating ${dest}"
-    git_retry -C "${dest}" fetch -q origin
+    if ! git_retry -C "${dest}" fetch -q --prune origin; then
+      if [[ "${tolerate}" == "tolerate_fetch_failure" ]]; then
+        log "WARNING: could not reach ${repo}; keeping ${dest} at $(sudo -u "${INSTALL_USER}" git -C "${dest}" rev-parse --short HEAD)"
+        return 0
+      fi
+      return 1
+    fi
     if [[ -n "${branch}" ]]; then
       sudo -u "${INSTALL_USER}" git -C "${dest}" checkout -q "${branch}"
-      sudo -u "${INSTALL_USER}" git -C "${dest}" pull -q --ff-only origin "${branch}"
+      sudo -u "${INSTALL_USER}" git -C "${dest}" merge -q --ff-only "origin/${branch}"
     else
-      sudo -u "${INSTALL_USER}" git -C "${dest}" pull -q --ff-only
+      sudo -u "${INSTALL_USER}" git -C "${dest}" merge -q --ff-only "@{upstream}"
     fi
   else
     log "Cloning ${repo} -> ${dest}"
-    git_retry clone -q "${repo}" "${dest}"
+    GIT_ATTEMPT_TIMEOUT=900 git_retry clone -q "${repo}" "${dest}"
     if [[ -n "${branch}" ]]; then
       sudo -u "${INSTALL_USER}" git -C "${dest}" checkout -q "${branch}"
     fi
@@ -396,7 +412,7 @@ clone_or_update() {
 }
 
 setup_crawler() {
-  clone_or_update "${CRAWLER_REPO}" "${CRAWLER_DIR}" "${CRAWLER_BRANCH}"
+  clone_or_update "${CRAWLER_REPO}" "${CRAWLER_DIR}" "${CRAWLER_BRANCH}" tolerate_fetch_failure
 
   log "Creating crawler venv"
   sudo -u "${INSTALL_USER}" "${PYENV_ROOT}/versions/${PYTHON_VERSION}/bin/python" \
