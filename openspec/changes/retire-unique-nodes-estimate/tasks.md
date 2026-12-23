@@ -12,7 +12,7 @@
 
 - [x] 2.1 Delete the legacy `GET /api/unique-nodes` route from `app.py`
 - [x] 2.2 Replace `GET /api/v1/stats/unique-nodes/` with a 410 Gone whose
-      body names the reason and points to `/api/v1/stats/window/`
+      body names the reason and points to `/api/v1/stats/window`
 - [x] 2.3 Drop the now-unused `load_unique_estimate` import from `app.py`
 - [x] 2.4 Add a test asserting the v1 route answers 410 with the pointer,
       and that the legacy route is gone (404)

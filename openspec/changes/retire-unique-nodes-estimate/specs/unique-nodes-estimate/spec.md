@@ -24,7 +24,7 @@ machine count had a wrong number; there is no corrected value to migrate to.
 limitation does not repair a metric whose input is the wrong data.
 
 **Migration**: `GET /api/v1/stats/unique-nodes/` and `GET /api/unique-nodes`
-are withdrawn. Use `GET /api/v1/stats/window/` for per-network unique counts
+are withdrawn. Use `GET /api/v1/stats/window` for per-network unique counts
 over rolling windows.
 
 ### Requirement: Estimate is the middle band of the main-page KPI matrix
@@ -45,7 +45,7 @@ with a body stating that no deduplicated node count is published, why
 (reachable addresses are not machines, a node reachable over several
 networks contributes one address per network, and the link between a
 node's clearnet address and its overlay addresses is not observable), and
-naming `GET /api/v1/stats/window/` as the comparable published figure. The
+naming `GET /api/v1/stats/window` as the comparable published figure. The
 body SHALL NOT promise a future deduplicated count. No dashboard page is
 required to carry this explanation; the narrative account belongs in the
 project's write-ups.
