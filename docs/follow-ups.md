@@ -9,6 +9,19 @@ see `_bmad-output/planning-artifacts/`.
 
 ### Deploy dies on a transient GitHub fetch from the VM
 
+**Status**: **Partly fixed 2026-12-23 (PR #4).** The retried `git fetch` was never
+the weak point: `clone_or_update` then ran `git pull --ff-only`, a second
+connection with no retry, and that is where the ~135 s timeout hit. The
+installer now fetches with `--prune` (six attempts, each capped at 45 s; a
+fresh clone gets 900 s), advances with a local `merge --ff-only`, and for the
+crawler repo keeps the current checkout with a warning if GitHub stays
+unreachable. The dashboard repo still fails hard. The first deploy after the
+merge went green; the unreachable-GitHub branch has only been exercised
+against local repos, not the real router. **Still open:** the workflow's own
+`git fetch -q origin main` (`deploy.yml`, run over SSH under `set -e`, before
+the installer) has no retry, so a transient failure there still kills the
+deploy. The original report follows.
+
 Seen 2026-10-15 (first deploy of PR #1): `install.sh` → "Updating
 ~/bitnodes" → `fatal: unable to access 'https://github.com/ifuensan/bitnodes.git/':
 Failed to connect to github.com port 443 after 133564 ms`, ten seconds
@@ -283,9 +296,16 @@ slots — not more Tor instances.
 
 ### MaxCircuitDirtiness vs the crawl cadence (investigate)
 
-**Status**: Open 2026-08-11. **Suggested by b10c** (0xB10C) in the BNOC
-thread on the stages post — "raising MaxCircuitDirtiness also cuts
-handshake churn". Second useful lead from him after Arti (below).
+**Status**: **Done 2026-08-15 — tested, rejected, published.** Result in
+the logbook (`2026-08-13 / 15 — A/B test: MaxCircuitDirtiness`, es/en on
+hacknodes.com); the open remainder is at the end of this entry.
+**Suggested by b10c** (0xB10C) on the stages post — "raising
+MaxCircuitDirtiness also cuts handshake churn". Second useful lead from
+him after Arti (below). Note on provenance: this was recorded for months
+as coming from "the BNOC thread", which does not exist — there is no BNOC
+topic of ours (the account has no posts before 2026-12-05). b10c did cite
+the published logbook on BNOC in t/213 #4 on 2026-11-19; where the
+original comment arrived is not recorded.
 Documentation checked; there is a concrete mismatch worth testing, and
 one tempting hypothesis that is already dead.
 
@@ -330,11 +350,25 @@ plateau unchanged. Risk to watch: circuits held an hour instead of ten
 minutes means many more simultaneously open circuits — watch Tor memory
 and whether `MaxClientCircuitsPending 512` starts biting.
 
-Note this can only be measured with the crawler running, which is parked
-until the Proxmox migration — but if it works it is strictly better than
-the burst-crawling idea above: it cuts cost without touching the onion
-ceiling or the 8-day window. Either way the result is worth reporting
-back in the BNOC thread, since the lead came from there.
+**Result (38.4 h run, 13-15 Aug 2026; 25.4 h of plateau, 11,832
+samples).** Four `tor@` instances at 3600 against four at the default.
+The mechanism b10c pointed at is real and large: the treated daemon
+opened 1,747 new outbound connections/hour against the control's 4,686,
+a 63% cut in handshake churn. It still loses: egress -19.4% but
+sustained connections -57.8%, i.e. +90.9% cost per connection carried.
+Holding circuits for an hour leaves ~6,400 open circuits per daemon
+against ~3,900, and that occupancy throttles throughput. **Not adopted.**
+What stays open is narrow and specific: dirtiness must exceed the 30-min
+revisit cycle for a circuit to survive it at all, so the gap worth
+testing is **35-40 minutes** — just above the cycle, far from the hour —
+to see whether any of that 63% survives without the throttling. Untested.
+**Cleanup pending:** `deploy/install.sh` still defaults `TOR_DIRTINESS_ARM`
+to `1 2 3 4` and `TOR_DIRTINESS_VALUE` to `3600`, so `setup_tor_pool` would
+re-apply the rejected treatment to half the pool on the next `full` install.
+Harmless while the crawler runs the `clearnet` profile; clear the default
+(restarts the affected `tor@` instances) before switching back.
+Needs the crawler running with overlays on, so it waits for the Digi
+bridge.
 
 ### Arti instead of the nine-daemon Tor pool (investigate)
 
@@ -423,20 +457,20 @@ These live outside this repo or outside the change's reach:
   counts as something we produce. It no longer exists and cannot be made
   correct; rewrite T3 around the windowed per-network counts before the
   draft goes out.
-- **The published hacknodes.com articles (es/en)** and **the BNOC post** —
-  both describe the dashboard as serving a deduplicated estimate. The
-  decision (design.md, confirmed by ifuensan) is that the retraction is
-  carried explicitly rather than quietly edited out: a short note saying
-  we published it, it was wrong, and why. Needs ifuensan — they are
-  published surfaces, not files here.
+- **The published hacknodes.com articles (es/en)** — **done 2026-08-15.**
+  The retraction is carried explicitly, as decided (design.md, confirmed
+  by ifuensan), as the dated section `2026-08-07 — Retraction: the
+  unique-node metric was wrong` in both language versions. There is no
+  BNOC post and no Delving post of ours to amend: neither was ever
+  published, so no other surface of ours cites the estimate.
 - **`openspec/changes/archive/2026-07-23-expose-latent-crawler-data/`** —
   describes the 1/N work as delivered. Archives are history and stay as
   written; this entry is the pointer that says the capability was later
   retired.
-- **Host cleanup** — `data/unique-nodes.json` is stale on the EC2 host;
-  the collector no longer writes it. Delete it on the next deploy
-  (tasks 5.3/5.4 of the change, still open because the deploy has not
-  run — and that deploy must leave the parked crawler units parked).
+- **Host cleanup** — void since 2026-09-20: the EC2 host was terminated
+  in the Proxmox migration and the file never existed on VM 114. Tasks
+  5.3/5.4 of the change describe a host that is gone; they should be
+  struck rather than done.
 
 ### I2P SAM crawl integration
 

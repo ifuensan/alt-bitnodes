@@ -21,9 +21,12 @@ Three consumers share one pure data layer:
   - snapshot JSON files in `BITNODES_EXPORT_DIR` (rows of 15 fields, see
     `queries/config.py:FIELDS`)
   - Redis (`REDIS_URL`) for live node state (`opendata` zset, `height:*` keys)
-- `app.py` — FastAPI app (port 8000 behind nginx + CloudFront). Legacy
-  `/api/*` endpoints feed the dashboard frontend; `/api/v1/*` is the public,
-  bitnodes.io-compatible surface (note trailing slashes on v1 routes).
+- `app.py` — FastAPI app (port 8000 behind nginx on loopback, published
+  through a Cloudflare Tunnel). Legacy `/api/*` endpoints feed the dashboard
+  frontend; `/api/v1/*` is the public, bitnodes.io-compatible surface. Most v1
+  routes carry a trailing slash, but not all (`/api/v1/stats/window` has
+  none), and `redirect_slashes` is off, so the wrong slash is a 404 and never
+  a 307 — check the decorator, don't assume.
 - `alt_bitnodes_mcp/` — MCP server (port 8001, Streamable HTTP, bearer-token
   auth via `MCP_TOKEN_PATH`/`MCP_REQUIRE_AUTH`) exposing the same data as
   tools/resources/prompts.
@@ -51,13 +54,28 @@ for local work — Redis-backed queries degrade to empty results.
 
 ## Deploy
 
-Push to `main` → GitHub Actions (`.github/workflows/deploy.yml`) SSHes into
-the EC2 host, hard-resets to origin/main, runs `sudo bash deploy/install.sh`,
-then smoke-tests port 8000. Doc-only pushes (md, `openspec/`, `docs/`,
-`_bmad*`, `.claude/`) skip deploy. `deploy/` holds the systemd units
-(placeholders `__USER__`, `__DASHBOARD_DIR__`, `__EXPORT_DIR__` are
-substituted by `install.sh`), nginx config, and CloudFormation for the
-CloudFront edge. Ops incidents are written up in `docs/postmortems/`.
+Production is a Proxmox VM on a home LAN with no public inbound path, reached
+through a Cloudflare Tunnel; the AWS EC2 + CloudFront era ended 2026-09-20
+(openspec change `migrate-to-selfhosted-proxmox`).
+
+Push to `main` → GitHub Actions (`.github/workflows/deploy.yml`) runs the
+tests, then SSHes to the VM over the tunnel (`cloudflared access ssh` as
+ProxyCommand, authenticated with a Cloudflare Access service token),
+hard-resets to origin/main, runs `sudo bash deploy/install.sh`, and smoke-tests
+port 8000 from inside the host. Doc-only pushes (md, `openspec/`, `docs/`,
+`_bmad*`, `.claude/`) skip deploy. `install.sh` provisions the whole box
+(pyenv, redis, the crawler fork on `feat/i2p-sam-crawl`, the Tor pool, i2pd,
+nginx on loopback, cloudflared, systemd units) and is idempotent; `deploy/`
+also holds the systemd units (placeholders `__USER__`, `__DASHBOARD_DIR__`,
+`__EXPORT_DIR__` are substituted by `install.sh`) and the nginx config.
+
+Host-specific switches are marker files under `/etc/alt-bitnodes`:
+`crawler-profile` (`full` or `clearnet`, default `full`) and `parked-units`.
+The Tor/I2P overlays are parked on the current uplink (the Digi router), so
+the live instance serves clearnet only and `/api/v1/stats/window` reports
+`tor: 0, i2p: 0`.
+
+Ops incidents are written up in `docs/postmortems/`.
 
 ## Workflow conventions
 

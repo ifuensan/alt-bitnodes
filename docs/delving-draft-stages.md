@@ -1,5 +1,14 @@
 # Draft — Delving Bitcoin post
 
+**SUPERSEDED, never published (noted 2026-12-20).** The material shipped
+instead as the dated logbook on hacknodes.com (es/en, `pubDate`
+2026-08-03, `updatedDate` 2026-08-15), which is the version to cite: it
+carries the A/B test of `MaxCircuitDirtiness`, the 1/N retraction and an
+explicit note on machine authorship, none of which are in this essay. b10c
+cites that logbook on BNOC (t/213 #4). Keep this file as the essay-format
+draft; do not publish it anywhere without reconciling it against the
+logbook first.
+
 Status: draft 2026-07-23, peak numbers filled from the 2026-07-22/23
 post-UseEntryGuards plateau; stage 9 (egress economics + cost-anomaly
 false positive) added 2026-08-01. Ready for author review. Target venue:
@@ -85,7 +94,12 @@ Clearnet peers do not gossip `.b32.i2p` addresses, so an I2P-capable
 crawler discovers exactly zero I2P nodes on its own. Seeding 512 known
 destinations from Bitcoin Core's fixed seeds bootstrapped the ring, and
 the count went from 0 to **~4,700 reachable I2P nodes** — a population
-essentially no public tracker counts. (Two real bugs on the way: the
+few public trackers count, though not none: `btcnodes.io` publishes I2P
+(and CJDNS) snapshots too, and in December 2026 reported 4,304 reachable
+I2P nodes against our ~4,700 — two independent crawlers landing in the
+same place. (The original claim here, "a population essentially no public
+tracker counts", was wrong when written: btcnodes.io was already listed
+with Tor/I2P/CJDNS in the BNOC crawler wiki on 2026-07-08.) (Two real bugs on the way: the
 fork's address serializer classified `.b32.i2p` as IPv4 because it
 contains dots, crashing the version handshake; and i2pd itself died
 when my own debug logging filled the disk.)

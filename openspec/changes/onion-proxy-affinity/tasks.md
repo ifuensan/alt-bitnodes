@@ -90,8 +90,8 @@ churn saving without the throttling — possibly with a raised
 `MaxClientCircuitsPending` in the treated arm only.
 - [ ] 4.2 Decide the end state: keep a longer `MaxCircuitDirtiness`, or tune
       the revisit cadence below the dirtiness window instead
-- [ ] 4.3 Reply to b10c in the BNOC thread with the measurement — the lead
-      came from there
+- [ ] 4.3 Reply to b10c with the measurement, under his t/213 #4 post (the
+      published BNOC logbook where the lead was raised)
 - [ ] 4.4 Note in `docs/follow-ups.md` the latent `hash()` non-determinism in
       the onion/I2P sampling rate (inert at rate 100, wrong if ever lowered)
 - [ ] 4.5 Sync specs and archive this change
