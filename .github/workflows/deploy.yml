@@ -94,7 +94,14 @@ jobs:
           ssh "$DEPLOY_USER@$DEPLOY_HOST" '
             set -e
             cd ~/alt-bitnodes
-            git fetch -q origin main
+            # GitHub is intermittently unreachable from the VM (router SYN
+            # throttling), so retry with a per-attempt cap, as install.sh does.
+            for n in 1 2 3 4 5 6; do
+              timeout 45 git fetch -q origin main && break
+              [ "$n" = 6 ] && { echo "git fetch failed after 6 attempts" >&2; exit 1; }
+              echo "git fetch failed (attempt $n/6); retrying in 5s" >&2
+              sleep 5
+            done
             git reset -q --hard origin/main
             sudo bash deploy/install.sh
           '
