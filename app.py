@@ -395,7 +395,7 @@ def v1_unique_nodes() -> dict:
             "link between a node's clearnet address and its onion/I2P "
             "addresses is not observable."
         ),
-        "alternative": "/api/v1/stats/window/",
+        "alternative": "/api/v1/stats/window",
     })
 
 
